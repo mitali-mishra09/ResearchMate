@@ -65,7 +65,6 @@ flowchart TD
 | Environment Management | Python dotenv |
 
 ## Project Structure
-
 ResearchMate/
 │
 ├── app.py
