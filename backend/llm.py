@@ -4,50 +4,43 @@ import time
 
 from dotenv import load_dotenv
 from google import genai
+from groq import Groq
 
 
 # --------------------------------------------------
-# 1. LOAD GEMINI API KEY
+# 1. LOAD API KEYS
 # --------------------------------------------------
 
 load_dotenv()
 
-api_key = os.getenv("GEMINI_API_KEY")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 
-if not api_key:
-    raise ValueError(
-        "Gemini API key not found. Check your .env file."
-    )
+gemini_client = (
+    genai.Client(api_key=GEMINI_API_KEY)
+    if GEMINI_API_KEY else None
+)
 
-client = genai.Client(api_key=api_key)
+groq_client = (
+    Groq(api_key=GROQ_API_KEY)
+    if GROQ_API_KEY else None
+)
 
 
 # --------------------------------------------------
-# 2. GENERATE ANSWER USING GEMINI
+# 2. RESEARCHMATE PROMPT
 # --------------------------------------------------
 
-def generate_answer(question, retrieved_chunks):
+def create_prompt(question, retrieved_chunks):
 
-    if not retrieved_chunks:
-        return (
-            "No relevant information was found "
-            "in the research paper."
-        )
-
-    # Prepare context from retrieved chunks
     context = ""
 
     for chunk in retrieved_chunks:
-
         context += (
             f"\n\n[Page {chunk['page']} | "
             f"Chunk ID: {chunk['chunk_id']}]\n"
             f"{chunk['text']}"
         )
-
-    # --------------------------------------------------
-    # 3. RESEARCHMATE PROMPT
-    # --------------------------------------------------
 
     prompt = f"""
 You are ResearchMate, an AI research paper assistant.
@@ -85,66 +78,128 @@ USER QUESTION:
 ANSWER:
 """
 
-    # --------------------------------------------------
-    # 4. GEMINI API WITH RETRY MECHANISM
-    # --------------------------------------------------
+    return prompt
+
+
+# --------------------------------------------------
+# 3. GENERATE ANSWER USING GEMINI
+# --------------------------------------------------
+
+def generate_with_gemini(prompt):
+
+    if not gemini_client:
+        raise RuntimeError("Gemini API key is not configured.")
 
     max_retries = 4
-    response = None
 
     for attempt in range(max_retries):
 
         try:
 
             print(
-                f"\nSending request to Gemini "
+                f"Generating answer using Gemini "
                 f"(attempt {attempt + 1}/{max_retries})..."
             )
 
-            response = client.models.generate_content(
+            response = gemini_client.models.generate_content(
                 model="gemini-3.8-flash",
                 contents=prompt
             )
 
-            break
+            if not response.text:
+                raise RuntimeError("Gemini returned an empty response.")
+
+            return response.text
 
         except Exception as e:
 
             error_message = str(e).upper()
 
-            if "503" in error_message or "UNAVAILABLE" in error_message:
+            if (
+                "503" in error_message
+                or "UNAVAILABLE" in error_message
+            ) and attempt < max_retries - 1:
 
-                if attempt < max_retries - 1:
+                wait_time = 2 ** (attempt + 1)
 
-                    wait_time = 2 ** (attempt + 1)
+                print(
+                    f"Gemini unavailable. Retrying in "
+                    f"{wait_time} seconds..."
+                )
 
-                    print(
-                        f"Gemini server is busy. "
-                        f"Retrying in {wait_time} seconds..."
-                    )
-
-                    time.sleep(wait_time)
-
-                else:
-
-                    raise RuntimeError(
-                        "Gemini is temporarily unavailable after "
-                        "multiple attempts. Please try again later."
-                    ) from e
+                time.sleep(wait_time)
 
             else:
-
                 raise
 
-    # --------------------------------------------------
-    # 5. RETURN GENERATED ANSWER
-    # --------------------------------------------------
 
-    if response is None or not response.text:
+# --------------------------------------------------
+# 4. GENERATE ANSWER USING GROQ
+# --------------------------------------------------
 
-        raise RuntimeError(
-            "Gemini returned an empty response."
+def generate_with_groq(prompt):
+
+    if not groq_client:
+        raise RuntimeError("Groq API key is not configured.")
+
+    print("Generating answer using Groq...")
+
+    response = groq_client.chat.completions.create(
+        model="openai/gpt-oss-20b",
+        messages=[
+            {
+                "role": "user",
+                "content": prompt
+            }
+        ],
+        temperature=0.2,
+        max_completion_tokens=2048
+    )
+
+    answer = response.choices[0].message.content
+
+    if not answer:
+        raise RuntimeError("Groq returned an empty response.")
+
+    return answer
+
+
+# --------------------------------------------------
+# 5. MAIN RESEARCHMATE ANSWER FUNCTION
+# --------------------------------------------------
+
+def generate_answer(question, retrieved_chunks):
+
+    if not retrieved_chunks:
+        return (
+            "No relevant information was found "
+            "in the research paper."
         )
 
-    return response.text
+    prompt = create_prompt(question, retrieved_chunks)
 
+    # Try Gemini first
+    if gemini_client:
+
+        try:
+            return generate_with_gemini(prompt)
+
+        except Exception as e:
+
+            print(f"Gemini failed: {e}")
+
+            if not groq_client:
+                raise RuntimeError(
+                    "Gemini failed and Groq is not configured."
+                ) from e
+
+            print("Switching to Groq...")
+
+    # Use Groq if Gemini is unavailable
+    if groq_client:
+        return generate_with_groq(prompt)
+
+    raise RuntimeError(
+        "No LLM provider is configured. "
+        "Please add a Gemini or Groq API key."
+    )
