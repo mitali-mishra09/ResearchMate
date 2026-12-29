@@ -178,26 +178,26 @@ def generate_answer(question, retrieved_chunks):
 
     prompt = create_prompt(question, retrieved_chunks)
 
-    # Try Gemini first
-    if gemini_client:
+    # Try Groq first (Primary Provider)
+    if groq_client:
 
         try:
-            return generate_with_gemini(prompt)
+            return generate_with_groq(prompt)
 
         except Exception as e:
 
-            print(f"Gemini failed: {e}")
+            print(f"Groq failed: {e}")
 
-            if not groq_client:
+            if not gemini_client:
                 raise RuntimeError(
-                    "Gemini failed and Groq is not configured."
+                    "Groq failed and Gemini is not configured."
                 ) from e
 
-            print("Switching to Groq...")
+            print("Switching to Gemini...")
 
-    # Use Groq if Gemini is unavailable
-    if groq_client:
-        return generate_with_groq(prompt)
+    # Use Gemini as fallback
+    if gemini_client:
+        return generate_with_gemini(prompt)
 
     raise RuntimeError(
         "No LLM provider is configured. "
