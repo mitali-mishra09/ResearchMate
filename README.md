@@ -1,20 +1,23 @@
-
 # ResearchMate – AI-Powered Research Paper Assistant
 
-ResearchMate is an AI-powered research assistant that helps users explore and understand scientific research papers through natural-language questions.
+ResearchMate is an AI-powered research assistant that helps users explore, understand, and retrieve information from scientific research papers using natural-language questions.
 
-It uses **Retrieval-Augmented Generation (RAG)** to retrieve relevant information directly from uploaded PDF documents and generate context-aware answers using Google's Gemini API.
+It uses **Retrieval-Augmented Generation (RAG)** to retrieve relevant information directly from uploaded PDF documents and generate context-aware answers using Large Language Models (LLMs).
 
-Instead of manually searching through lengthy research papers, users can upload a document and ask questions to obtain relevant explanations supported by source-page references.
+ResearchMate uses **Groq as its primary LLM provider and Google Gemini as an automatic fallback**, providing an alternative when the primary provider encounters an API error or service interruption.
+
+Instead of manually searching through lengthy research papers, users can upload documents and ask questions to receive relevant explanations supported by source-page references.
 
 ## Project Highlights
 
-- Implemented a modular RAG pipeline using Python.
+- Implemented a modular Retrieval-Augmented Generation (RAG) pipeline using Python.
 - Built semantic retrieval using 384-dimensional embeddings.
 - Integrated FAISS for efficient vector similarity search.
 - Implemented persistent document indexing using SHA-256 file hashing.
 - Designed page-aware retrieval to support source verification.
-- Added retry handling for temporary Gemini API failures.
+- Integrated multiple LLM providers with automatic fallback handling.
+- Configured Groq as the primary provider and Gemini as the fallback.
+- Implemented error handling for LLM provider failures.
 
 ## Key Features
 
@@ -22,7 +25,8 @@ Instead of manually searching through lengthy research papers, users can upload 
 - **Intelligent Text Chunking:** Divides extracted content into manageable chunks with overlapping context.
 - **Semantic Embeddings:** Converts text into numerical vector representations using Sentence Transformers.
 - **Vector Similarity Search:** Uses FAISS to retrieve the most relevant text chunks.
-- **Context-Grounded Answers:** Generates responses using retrieved research-paper content through Gemini.
+- **Context-Grounded Answers:** Generates responses using retrieved research-paper content.
+- **Dual LLM Integration:** Uses Groq as the primary provider and Gemini as an automatic fallback.
 - **Page-Level References:** Displays relevant source excerpts and page information.
 - **Multi-PDF Support:** Processes multiple research papers independently.
 - **Persistent Vector Storage:** Saves document embeddings and metadata for reuse.
@@ -39,15 +43,17 @@ flowchart TD
     C --> D[Text Chunking with Overlap]
     D --> E[Sentence Transformer Embeddings]
     E --> F[FAISS Vector Database]
-    
+
     G[User Question] --> H[Query Embedding]
     H --> I[Similarity Search]
     F --> I
-    
-    I --> J[Retrieve Relevant Chunks]
-    J --> K[Gemini LLM]
-    K --> L[Context-Grounded Answer]
-    L --> M[Display Answer and Sources]
+
+    I --> J[Retrieve Top 5 Relevant Chunks]
+    J --> K[Groq LLM - Primary]
+    K -->|Success| M[Context-Grounded Answer]
+    K -->|Failure| L[Google Gemini - Fallback]
+    L --> M
+    M --> N[Display Answer and Sources]
 ```
 
 ## Technology Stack
@@ -61,10 +67,14 @@ flowchart TD
 | Embedding Model | all-MiniLM-L6-v2 |
 | Vector Database | FAISS |
 | Numerical Operations | NumPy |
-| Language Model | Google Gemini |
+| Primary LLM | Groq API |
+| Fallback LLM | Google Gemini API |
 | Environment Management | Python dotenv |
+| Version Control | Git and GitHub |
 
 ## Project Structure
+
+```text
 ResearchMate/
 │
 ├── app.py
@@ -90,6 +100,7 @@ ResearchMate/
     ├── testpdf.py
     ├── testrag.py
     └── teststorage.py
+```
 
 ## Installation and Setup
 
@@ -109,7 +120,7 @@ python -m venv venv
 Activate it on Windows:
 
 ```powershell
-.\venv\Scripts\Activate
+.\venv\Scripts\Activate.ps1
 ```
 
 ### 3. Install dependencies
@@ -118,19 +129,25 @@ Activate it on Windows:
 pip install -r requirements.txt
 ```
 
-### 4. Configure the Gemini API key
+### 4. Configure API keys
 
 Create a `.env` file in the project root.
 
-Add your Gemini API key:
+Add your API keys:
 
 ```env
+GROQ_API_KEY=your_groq_api_key_here
 GEMINI_API_KEY=your_gemini_api_key_here
 ```
 
-Get an API key through Google AI Studio:
+Get API keys from:
 
-https://aistudio.google.com/apikey
+- [Groq Console](https://console.groq.com/keys)
+- [Google AI Studio](https://aistudio.google.com/apikey)
+
+**Note:** Groq is the primary provider. Gemini is used automatically when Groq encounters an error. Keep both API keys configured for the complete fallback functionality.
+
+Never upload your actual `.env` file or API keys to GitHub.
 
 ### 5. Run the application
 
@@ -161,7 +178,9 @@ When a user submits a question, the system generates a query embedding and compa
 The top five relevant text chunks are retrieved based on semantic similarity.
 
 ### 7. Answer Generation
-The retrieved content is passed to Google's Gemini model, which generates an answer grounded in the provided research-paper context.
+The retrieved content is passed to Groq, which generates an answer grounded in the provided research-paper context.
+
+If Groq encounters an error, the application automatically switches to Google Gemini to generate the response.
 
 ### 8. Source Display
 The application displays relevant source excerpts and page references to help users verify the generated answers.
@@ -178,11 +197,12 @@ Users can ask questions such as:
 
 ## Current Limitations
 
-- Answer generation depends on Gemini API availability and usage quotas.
+- Answer generation depends on external LLM API availability and usage quotas.
+- Automatic fallback depends on both providers being configured and available.
 - The current PDF processing pipeline is designed for PDFs containing extractable text; scanned documents may require OCR.
 - Chat history is maintained within the active Streamlit session.
 - Answer quality depends on document quality and retrieval relevance.
-- Internet connectivity is required for Gemini API-based answer generation.
+- Internet connectivity is required for external LLM API-based answer generation.
 
 ## Future Improvements
 
